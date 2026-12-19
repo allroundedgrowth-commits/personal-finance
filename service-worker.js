@@ -1,12 +1,13 @@
-const CACHE_NAME = 'finance-planner-shell-v2';
+const CACHE_NAME = 'finance-planner-shell-v6';
 const APP_SHELL = [
   './',
   './index.html',
-  './manifest.webmanifest',
+  './manifest.json',
   './pwa.js',
-  './sync.js',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './icons/icon-180.png',
+  './icons/icon-maskable-512.png'
 ];
 const APP_SHELL_PATHS = new Set(APP_SHELL.map(path => new URL(path, self.registration.scope).pathname));
 

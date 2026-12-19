@@ -32,6 +32,34 @@
     return result;
   }
 
+  function waitForActiveWorker(registration) {
+    const installing = registration.installing;
+    if (!registration.active && (!installing || installing.state === 'redundant')) {
+      return Promise.reject(new Error('Service worker installation failed.'));
+    }
+
+    let onStateChange = null;
+    const installationFailed = new Promise((resolve, reject) => {
+      if (registration.active || !installing) return;
+      onStateChange = () => {
+        if (installing.state === 'redundant') {
+          reject(new Error('Service worker installation failed.'));
+        }
+      };
+      installing.addEventListener('statechange', onStateChange);
+    });
+
+    return Promise.race([navigator.serviceWorker.ready, installationFailed])
+      .finally(() => {
+        if (onStateChange) installing.removeEventListener('statechange', onStateChange);
+      })
+      .then(readyRegistration => {
+        if (!registration.active || !readyRegistration.active) {
+          throw new Error('Service worker is not active.');
+        }
+      });
+  }
+
   const secureOrigin = location.protocol === 'https:' ||
     location.hostname === 'localhost' ||
     location.hostname === '127.0.0.1';
@@ -41,6 +69,7 @@
     announce();
   } else {
     navigator.serviceWorker.register('./service-worker.js', { scope: './' })
+      .then(waitForActiveWorker)
       .then(() => {
         status = 'ready';
         announce();
