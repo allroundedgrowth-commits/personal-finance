@@ -1,12 +1,20 @@
 (() => {
   let deferredInstallPrompt = null;
-  let status = 'checking';
+  const isInstalled = () =>
+    window.matchMedia('(display-mode: standalone)').matches ||
+    navigator.standalone === true;
+  let status = isInstalled() ? 'installed' : 'checking';
   document.documentElement.dataset.pwaStatus = status;
 
   function announce() {
     document.documentElement.dataset.pwaStatus = status;
+    document.querySelectorAll('[data-action="install-app"]').forEach(button => {
+      button.hidden = status === 'installed';
+    });
     document.dispatchEvent(new CustomEvent('finance-pwa-status-change'));
   }
+
+  announce();
 
   window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault();
@@ -28,6 +36,7 @@
     deferredInstallPrompt = null;
     await prompt.prompt();
     const result = await prompt.userChoice;
+    if (result.outcome === 'accepted') status = 'installed';
     announce();
     return result;
   }
@@ -71,7 +80,7 @@
     navigator.serviceWorker.register('./service-worker.js', { scope: './' })
       .then(waitForActiveWorker)
       .then(() => {
-        status = 'ready';
+        status = isInstalled() ? 'installed' : 'ready';
         announce();
       })
       .catch(error => {

@@ -8,7 +8,7 @@ The service worker caches the app shell and static icons. Your financial records
 
 ## Install
 
-After visiting the deployed HTTPS URL once, use the browser's **Install app** / **Add to Home Screen** option. The app shell remains available offline after it has been cached. In supported browsers, the app also offers an install button under **Settings → App & offline**.
+Visit the deployed HTTPS URL and select **Install app** in the banner at the top of the page. Supported browsers open their native install prompt. If no prompt appears, use the browser menu and select **Install app** or **Add to Home Screen**. On iPhone or iPad, open the site in Safari, tap **Share**, then **Add to Home Screen**. The app shell remains available offline after it has been cached.
 
 ## Android Chrome troubleshooting
 

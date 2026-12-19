@@ -151,11 +151,10 @@
     .icon-btn:hover { border-color: var(--primary); color: var(--primary); transform: translateY(-1px); }
     .notification-badge { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; display: grid; place-items: center; color: #fff; background: var(--danger); border: 2px solid var(--surface); border-radius: 9px; font-size: 13px; line-height: 1; font-style: normal; font-weight: 700; }.notification-badge[hidden] { display: none; }
     html[data-theme="dark"] .notification-badge { color: #18201D; }
-    .demo-banner { position: sticky; top: var(--topbar-h); z-index: 19; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 30px; color: var(--ink); background: var(--primary-soft); border-bottom: 1px solid var(--line); font-size: 13px; }
-    .demo-banner strong { margin-right: 6px; color: var(--primary); letter-spacing: .04em; }
-    .demo-banner a { color: var(--primary); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
-    @media (max-width: 760px) { .demo-banner { padding: 9px 16px; } }
-    @media (max-width: 480px) { .demo-banner { align-items: flex-start; flex-direction: column; gap: 4px; }.demo-banner a { white-space: normal; } }
+    .install-banner { position: sticky; top: var(--topbar-h); z-index: 19; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 30px; color: var(--ink); background: var(--primary-soft); border-bottom: 1px solid var(--line); font-size: 13px; }
+    .install-banner strong { margin-right: 6px; color: var(--primary); }
+    @media (max-width: 760px) { .install-banner { padding: 9px 16px; } }
+    @media (max-width: 480px) { .install-banner { align-items: flex-start; flex-direction: column; gap: 8px; }.install-banner .btn { align-self: stretch; } }
     .main-content { max-width: 1600px; margin: 0 auto; padding: 30px 30px 130px; }
     .view { animation: view-in .42s var(--ease) both; }
     @keyframes view-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
@@ -442,7 +441,7 @@
     .focus-exit { display: none; position: fixed; top: 16px; right: 16px; z-index: 80; }
     .focus-exit:not([hidden]) { display: inline-flex; }
     .focus-temporary-hidden { display: none !important; }
-    .focus-mode #sidebar, .focus-mode .topbar, .focus-mode .demo-banner, .focus-mode .offline-strip, .focus-mode .sample-banner, .focus-mode .backup-reminder, .focus-mode .bill-attention-strip, .focus-mode .footer, .focus-mode #fab, .focus-mode #backtop { display: none !important; }
+    .focus-mode #sidebar, .focus-mode .topbar, .focus-mode .install-banner, .focus-mode .offline-strip, .focus-mode .sample-banner, .focus-mode .backup-reminder, .focus-mode .bill-attention-strip, .focus-mode .footer, .focus-mode #fab, .focus-mode #backtop { display: none !important; }
     .focus-mode .main-content { max-width: 1080px; margin: 0 auto; padding-top: 38px; }
     .reduce-clutter { --shadow-sm: none; --shadow: none; --shadow-lg: none; }
     .reduce-clutter .stat-card::after, .reduce-clutter .hero-banner::after { display: none; }
@@ -597,7 +596,7 @@
           <button class="avatar" data-view="settings" aria-label="Open profile settings" id="top-avatar">AM</button>
         </div>
       </header>
-      <div class="demo-banner" role="note"><span><strong>DEMO APPLICATION</strong>This is a demo of Finance Planner &amp; Tracker. To purchase, visit our Etsy shop.</span><a href="https://www.etsy.com/listing/4624268592/finance-planner-tracker-adhd-friendly" target="_blank" rel="noopener noreferrer">Purchase on Etsy</a></div>
+      <div class="install-banner" role="region" aria-label="Install Finance Planner"><span><strong>Finance Planner for your device</strong>Install for quick access and offline use.</span><button class="btn btn-primary btn-sm" data-action="install-app">Install app</button></div>
       <div class="offline-strip" id="offline-strip"><svg class="icon icon-sm"><use href="#i-refresh"></use></svg><span>You are offline. Your local copy is still available; changes will be saved on this device.</span></div>
       <div class="backup-reminder" id="backup-reminder" role="status" aria-live="polite"><span><strong>No full backup in the last 14 days.</strong> Save a fresh copy whenever it’s convenient.</span><button class="btn btn-secondary btn-sm" data-action="export">Export now</button></div>
       <div class="sample-banner" id="sample-banner" role="status"><span><strong>Sample data</strong> This workspace contains example records.</span><button class="btn btn-secondary btn-sm" data-action="clear-sample-data">Clear it</button></div>
@@ -963,13 +962,11 @@
               : status === 'registration-failed'
                 ? `Offline support could not start: ${esc(window.pwaRegistrationError || 'Unknown error')}`
                 : 'Preparing offline support…';
-        const installAction = pwa?.canInstall
-          ? `<button class="btn btn-secondary btn-sm" data-action="install-app">Install app</button>`
-          : status === 'installed'
-            ? '<span class="tag success">Installed</span>'
-            : '';
+        const installAction = status === 'installed'
+          ? '<span class="tag success">Installed</span>'
+          : `<button class="btn btn-secondary btn-sm" data-action="install-app">Install app</button>`;
         const statusKind = status === 'ready' || status === 'installed' ? 'success' : status === 'registration-failed' || status === 'requires-secure-origin' ? 'warning' : 'info';
-        return `<div class="section-head"><div><h2>App & offline</h2><p>Install this app for a standalone window and offline access.</p></div>${icon('spark','icon-lg')}</div><div class="setting-row"><div class="setting-label"><strong>App status</strong><span>${statusMessage}</span></div><span class="tag ${statusKind}" role="status" aria-live="polite">${status === 'ready' ? 'Ready' : status === 'installed' ? 'Installed' : status === 'registration-failed' ? 'Unavailable' : status === 'requires-secure-origin' ? 'Secure connection required' : 'Checking'}</span></div><div class="setting-row"><div class="setting-label"><strong>Install app</strong><span>Use your browser menu to install this app or add it to your home screen when supported.</span></div>${installAction}</div>`;
+        return `<div class="section-head"><div><h2>App & offline</h2><p>Install this app for a standalone window and offline access.</p></div>${icon('spark','icon-lg')}</div><div class="setting-row"><div class="setting-label"><strong>App status</strong><span>${statusMessage}</span></div><span class="tag ${statusKind}" role="status" aria-live="polite">${status === 'ready' ? 'Ready' : status === 'installed' ? 'Installed' : status === 'registration-failed' ? 'Unavailable' : status === 'requires-secure-origin' ? 'Secure connection required' : 'Checking'}</span></div><div class="setting-row"><div class="setting-label"><strong>Install app</strong><span>Use Install app, or open your browser menu and choose Install app / Add to Home Screen. On iPhone or iPad, use Safari’s Share menu.</span></div>${installAction}</div>`;
       }
       if (tab === 'data') return `<div class="section-head"><div><h2>Data & privacy</h2><p>Your workspace is saved in this browser on this device.</p></div>${icon('shield','icon-lg')}</div><div class="setting-row"><div class="setting-label"><strong>Last saved</strong><span>${dateFmt(state.lastSaved,{dateStyle:'medium',timeStyle:'short'})}</span></div><span class="tag success">On this device</span></div><div class="setting-row"><div class="setting-label"><strong>Export full database</strong><span>Create a portable JSON backup.</span></div><button class="btn btn-secondary btn-sm" data-action="export">Export JSON</button></div><div class="setting-row"><div class="setting-label"><strong>Restore or merge data</strong><span>Validate a JSON or CSV file before saving.</span></div><button class="btn btn-secondary btn-sm" data-action="import">Choose file</button></div><div class="setting-row"><div class="setting-label"><strong>Clear sample data</strong><span>Remove demo records while keeping your preferences.</span></div><button class="btn btn-danger btn-sm" data-action="clear-sample">Clear demo records</button></div><div class="setting-row"><div class="setting-label"><strong>Reset workspace</strong><span>Restore the original demo workspace on this device.</span></div><button class="btn btn-danger btn-sm" data-action="reset">Reset data</button></div>`;
       if (tab === 'profile') return `<div class="section-head"><div><h2>Profile</h2><p>A friendly name for your private workspace.</p></div><div class="avatar">${esc(state.profile.initials)}</div></div><form id="profile-form"><div class="form-grid"><div class="form-group full"><label for="profile-name-input">Display name</label><input class="input" id="profile-name-input" name="name" value="${esc(state.profile.name)}" required></div><div class="form-group"><label for="profile-initials">Initials <span class="form-hint">up to 3 letters</span></label><input class="input" id="profile-initials" name="initials" value="${esc(state.profile.initials)}" maxlength="3" required></div></div><div style="margin-top:16px"><button class="btn btn-primary" type="submit">Save profile ${icon('check','icon-sm')}</button></div></form>`;
@@ -1371,7 +1368,12 @@
       window.FinancePWA.install()
         .then(result => {
           if (result.outcome === 'unavailable') {
-            toast('Install option unavailable', 'Use your browser menu to install or add this app to your home screen.', 'info');
+            const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+              (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const instructions = isAppleMobile
+              ? 'In Safari, tap Share, then Add to Home Screen.'
+              : 'Open your browser menu and choose Install app or Add to Home Screen.';
+            toast('Install from your browser', instructions, 'info');
             return;
           }
           toast(result.outcome === 'accepted' ? 'App installed' : 'Installation dismissed', result.outcome === 'accepted' ? 'The app is ready to use from your device.' : 'You can install it later from your browser menu.', result.outcome === 'accepted' ? 'success' : 'info');
@@ -1409,7 +1411,7 @@
               <label class="setup-choice ${setupMode==='sample'?'selected':''}"><input type="radio" name="setup-mode" value="sample" ${setupMode==='sample'?'checked':''}><span><strong>Explore with sample data</strong><small>See how the dashboard works with example records.</small></span></label>
             </div>`;
       const nextLabel=setupStep===3?(setupMode==='sample'?'Start with sample data':'Start empty'):'Continue';
-      document.getElementById('modal-root').innerHTML=`<div class="modal-backdrop" data-close-modal data-setup-wizard><div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="setup-title"><div class="onboarding"><div class="brand-mark">${icon('chart','icon-lg')}</div><div class="eyebrow">Set up your workspace · Step ${setupStep} of 3</div><div class="setup-progress" aria-hidden="true">${[1,2,3].map(step=>`<span class="${step<=setupStep?'active':''}"></span>`).join('')}</div><h2 id="setup-title">${setupStep===1?'A workspace that feels like yours':setupStep===2?'Make amounts familiar':'Choose how to begin'}</h2><p>${setupStep===1?'See what needs you today. Log spending in 3 taps. No guilt if you miss a day.':setupStep===2?'Your currency will be used throughout the dashboard.':'You can change this later by clearing sample data or resetting your workspace.'}</p>${stepContent}</div><div class="modal-foot setup-actions">${setupStep>1?'<button class="btn btn-secondary" data-action="setup-back">Back</button>':'<span></span>'}<button class="btn btn-primary" data-action="${setupStep===3?'setup-start':'setup-next'}">${nextLabel} ${icon('arrow-right','icon-sm')}</button></div></div></div>`;
+      document.getElementById('modal-root').innerHTML=`<div class="modal-backdrop" data-close-modal data-setup-wizard><div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="setup-title"><div class="onboarding"><div class="brand-mark">${icon('chart','icon-lg')}</div><div class="eyebrow">Set up your workspace · Step ${setupStep} of 3</div><div class="setup-progress" aria-hidden="true">${[1,2,3].map(step=>`<span class="${step<=setupStep?'active':''}"></span>`).join('')}</div><h2 id="setup-title">${setupStep===1?'A workspace that feels like yours':setupStep===2?'Make amounts familiar':'Choose how to begin'}</h2><p>${setupStep===1?'See what needs you today. Log spending in 3 taps. No guilt if you miss a day.':setupStep===2?'Your currency will be used throughout the dashboard.':'You can change this later by clearing sample data or resetting your workspace.'}</p>${stepContent}</div><div class="modal-foot setup-actions">${setupStep>1?'<button class="btn btn-secondary" data-action="setup-back">Back</button>':'<button class="btn btn-secondary" data-action="install-app">Install app</button>'}<button class="btn btn-primary" data-action="${setupStep===3?'setup-start':'setup-next'}">${nextLabel} ${icon('arrow-right','icon-sm')}</button></div></div></div>`;
     }
     onboarding=function(force=false) {
       if(state.setupComplete) {
