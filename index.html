@@ -1737,7 +1737,7 @@
     };
     const baseRenderHelp=renderHelp;
     renderHelp=function() {
-      return baseRenderHelp().replace('<div class="card card-pad" style="margin-top:16px">','<section class="card card-pad" style="margin-top:16px"><h2>Save this file for offline use</h2><p class="muted">Keep this single HTML file on your device and open it in your browser. To add it to your Home Screen, use your browser’s Share or menu option if it supports shortcuts to local files. Back up your dashboard data separately with Export JSON.</p></section><div class="card card-pad" style="margin-top:16px">');
+      return baseRenderHelp().replace('<div class="card card-pad" style="margin-top:16px">','<section class="card card-pad" style="margin-top:16px"><h2>Install & use offline</h2><p class="muted">Visit the app over HTTPS and open it once while online so it can cache the app shell. Then go to Settings → App & offline → Install app. If your browser does not show an install prompt, use its menu; on iPhone or iPad, open the site in Safari and choose Share → Add to Home Screen. Export a JSON backup separately; the offline cache is not a backup.</p></section><div class="card card-pad" style="margin-top:16px">');
     };
     renderers.help=renderHelp;
     viewMeta.dashboard=['Today','Today'];viewMeta.money=['Transactions','Transactions'];viewMeta.budgets=['Budgets','Budgets'];viewMeta.debt=['Debt','Debt'];viewMeta.goals=['Goals & Savings','Goals & Savings'];viewMeta.analytics=['Insights','Insights'];
