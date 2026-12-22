@@ -151,10 +151,6 @@
     .icon-btn:hover { border-color: var(--primary); color: var(--primary); transform: translateY(-1px); }
     .notification-badge { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; display: grid; place-items: center; color: #fff; background: var(--danger); border: 2px solid var(--surface); border-radius: 9px; font-size: 13px; line-height: 1; font-style: normal; font-weight: 700; }.notification-badge[hidden] { display: none; }
     html[data-theme="dark"] .notification-badge { color: #18201D; }
-    .install-banner { position: sticky; top: var(--topbar-h); z-index: 19; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 30px; color: var(--ink); background: var(--primary-soft); border-bottom: 1px solid var(--line); font-size: 13px; }
-    .install-banner strong { margin-right: 6px; color: var(--primary); }
-    @media (max-width: 760px) { .install-banner { padding: 9px 16px; } }
-    @media (max-width: 480px) { .install-banner { align-items: flex-start; flex-direction: column; gap: 8px; }.install-banner .btn { align-self: stretch; } }
     .main-content { max-width: 1600px; margin: 0 auto; padding: 30px 30px 130px; }
     .view { animation: view-in .42s var(--ease) both; }
     @keyframes view-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
@@ -441,7 +437,7 @@
     .focus-exit { display: none; position: fixed; top: 16px; right: 16px; z-index: 80; }
     .focus-exit:not([hidden]) { display: inline-flex; }
     .focus-temporary-hidden { display: none !important; }
-    .focus-mode #sidebar, .focus-mode .topbar, .focus-mode .install-banner, .focus-mode .offline-strip, .focus-mode .sample-banner, .focus-mode .backup-reminder, .focus-mode .bill-attention-strip, .focus-mode .footer, .focus-mode #fab, .focus-mode #backtop { display: none !important; }
+    .focus-mode #sidebar, .focus-mode .topbar, .focus-mode .offline-strip, .focus-mode .sample-banner, .focus-mode .backup-reminder, .focus-mode .bill-attention-strip, .focus-mode .footer, .focus-mode #fab, .focus-mode #backtop { display: none !important; }
     .focus-mode .main-content { max-width: 1080px; margin: 0 auto; padding-top: 38px; }
     .reduce-clutter { --shadow-sm: none; --shadow: none; --shadow-lg: none; }
     .reduce-clutter .stat-card::after, .reduce-clutter .hero-banner::after { display: none; }
@@ -596,7 +592,6 @@
           <button class="avatar" data-view="settings" aria-label="Open profile settings" id="top-avatar">AM</button>
         </div>
       </header>
-      <div class="install-banner" role="region" aria-label="Install Finance Planner"><span><strong>Finance Planner for your device</strong>Install for quick access and offline use.</span><button class="btn btn-primary btn-sm" data-action="install-app">Install app</button></div>
       <div class="offline-strip" id="offline-strip"><svg class="icon icon-sm"><use href="#i-refresh"></use></svg><span>You are offline. Your local copy is still available; changes will be saved on this device.</span></div>
       <div class="backup-reminder" id="backup-reminder" role="status" aria-live="polite"><span><strong>No full backup in the last 14 days.</strong> Save a fresh copy whenever it’s convenient.</span><button class="btn btn-secondary btn-sm" data-action="export">Export now</button></div>
       <div class="sample-banner" id="sample-banner" role="status"><span><strong>Sample data</strong> This workspace contains example records.</span><button class="btn btn-secondary btn-sm" data-action="clear-sample-data">Clear it</button></div>
