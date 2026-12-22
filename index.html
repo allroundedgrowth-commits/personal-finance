@@ -701,6 +701,8 @@
     let pendingBillPaymentId = '';
     let calendarCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     let insightsMonth = currentMonth();
+    let insightsPeriod = 'month';
+    let insightsYear = Number(currentMonth().slice(0,4));
     let activeSettingsTab = 'preferences', currentMorePage = '', billAttentionExpanded = false;
     let activeMoneyTab = 'expense', moreMenuOpen = state.settings.mode === 'full', previousInterfaceMode = state.settings.mode || 'simple';
     const listFilters = { bills:{query:'',status:''}, transactions:{query:'',kind:'',category:''}, income:{query:'',category:''}, expense:{query:'',category:''} };
@@ -823,6 +825,7 @@
     }
     function moneyOrDash(hasData,value) { return hasData?money(value):'—'; }
     function monthTotal(records,month) { return records.filter(x=>String(x.date||'').startsWith(month)).reduce((sum,x)=>sum+num(x.amount),0); }
+    function monthTotalThrough(records,month,endDate) { return records.filter(item=>String(item.date||'').startsWith(month)&&String(item.date||'')<=endDate).reduce((sum,item)=>sum+num(item.amount),0); }
     function daysCheckedInThisMonth() { const month=currentMonth();return state.checkIns.filter(date=>date.startsWith(month)).length; }
     function recordDailyCheckIn() { if(!state.setupComplete)return;const today=nowISO();if(!state.checkIns.includes(today)){state.checkIns.push(today);saveState();} }
     function monthChange(current,previous) { if(!current&&!previous)return 'No activity'; if(!previous)return 'New this month'; const pct=Math.round((current-previous)/Math.abs(previous)*100); return `${pct>0?'↑ ':pct<0?'↓ ':''}${Math.abs(pct)}% vs last month`; }
@@ -999,15 +1002,52 @@
     renderers.savings=renderGoals;
     function setView(view) { if(view==='savings')view='goals'; if(!renderers[view])return; state.currentView=view;saveState();render();document.getElementById('sidebar').classList.remove('open');window.scrollTo({top:0,behavior:'smooth'}); }
     function monthBefore(month,offset=1) { const [year,index]=month.split('-').map(Number);const d=new Date(year,index-1-offset,1);return localDateISO(d).slice(0,7); }
-    function dashboardHealth(month=currentMonth()) {
-      const monthIncome=state.income.filter(item=>String(item.date||'').startsWith(month)),monthExpenses=state.expenses.filter(item=>String(item.date||'').startsWith(month)),budgets=state.budgets.filter(item=>item.month===month),income=monthTotal(monthIncome,month),expenses=monthTotal(monthExpenses,month),hasData=monthIncome.length||monthExpenses.length||budgets.length||state.debts.length||state.goals.length;
+    function shiftISOYear(value,offset) {
+      const [year,month,day]=value.split('-').map(Number),targetYear=year+offset,targetDay=Math.min(day,new Date(targetYear,month,0).getDate());
+      return localDateISO(new Date(targetYear,month-1,targetDay));
+    }
+    function insightsDateRange() {
+      const today=nowISO(),year=Number(today.slice(0,4));
+      if(insightsPeriod==='year-to-date')return {start:`${year}-01-01`,end:today,previousStart:`${year-1}-01-01`,previousEnd:shiftISOYear(today,-1),label:`Year to date · ${year}`,comparisonLabel:`same period in ${year-1}`};
+      if(insightsPeriod==='year')return {start:`${insightsYear}-01-01`,end:`${insightsYear}-12-31`,previousStart:`${insightsYear-1}-01-01`,previousEnd:`${insightsYear-1}-12-31`,label:`Calendar year ${insightsYear}`,comparisonLabel:`${insightsYear-1}`};
+      const month=insightsMonth,previous=monthBefore(month),[monthYear,monthNumber]=month.split('-').map(Number),lastDay=new Date(monthYear,monthNumber,0).getDate();
+      return {start:`${month}-01`,end:localDateISO(new Date(monthYear,monthNumber-1,lastDay)),previousStart:`${previous}-01`,previousEnd:localDateISO(new Date(monthYear,monthNumber-2,new Date(monthYear,monthNumber-1,0).getDate())),label:monthFmt(month),comparisonLabel:monthFmt(previous)};
+    }
+    function insightsRecordsInRange(records,start,end) {
+      return records.filter(item=>{const date=String(item.date||'');return /^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=start&&date<=end;});
+    }
+    function insightsAvailableYears() {
+      const currentYear=Number(currentMonth().slice(0,4)),years=new Set([currentYear]);
+      [...state.income,...state.expenses].forEach(item=>{const match=String(item.date||'').match(/^(\d{4})-\d{2}-\d{2}$/);if(match&&Number(match[1])<=currentYear)years.add(Number(match[1]));});
+      state.budgets.forEach(item=>{const match=String(item.month||'').match(/^(\d{4})-(0[1-9]|1[0-2])$/);if(match&&Number(match[1])<=currentYear)years.add(Number(match[1]));});
+      return [...years].sort((a,b)=>b-a);
+    }
+    function insightsChartMonths() {
+      const first=insightsPeriod==='year-to-date'?`${currentMonth().slice(0,4)}-01`:insightsPeriod==='year'?`${insightsYear}-01`:monthBefore(insightsMonth,5);
+      const last=insightsPeriod==='year'?`${insightsYear}-12`:insightsPeriod==='year-to-date'?currentMonth():insightsMonth;
+      const [startYear,startMonth]=first.split('-').map(Number),[endYear,endMonth]=last.split('-').map(Number),months=[];
+      for(let year=startYear,month=startMonth;year<endYear||(year===endYear&&month<=endMonth);){
+        months.push(`${year}-${String(month).padStart(2,'0')}`);
+        if(month===12){year+=1;month=1;}else month+=1;
+      }
+      return months;
+    }
+    function budgetSpendForPeriod(budgets,expenses) {
+      return budgets.reduce((sum,budget)=>sum+expenses.filter(item=>String(item.date||'').startsWith(budget.month)&&item.category===budget.category).reduce((categorySum,item)=>categorySum+num(item.amount),0),0);
+    }
+    function dashboardHealthForRecords(incomeRecords,expenseRecords,budgets,budgetSpent) {
+      const income=incomeRecords.reduce((sum,item)=>sum+num(item.amount),0),expenses=expenseRecords.reduce((sum,item)=>sum+num(item.amount),0),hasData=incomeRecords.length||expenseRecords.length||budgets.length||state.debts.length||state.goals.length;
       if(!hasData)return null;
       let score=50;
-      if(monthIncome.length||monthExpenses.length)score+=(income>=expenses?15:-10);
-      if(budgets.length){const limits=budgets.reduce((sum,x)=>sum+num(x.limit),0);score+=limits?(expenses<=limits?20:-10):0;}
-      if(state.goals.length){const target=state.goals.reduce((sum,x)=>sum+num(x.target),0),saved=state.goals.reduce((sum,x)=>sum+num(x.current),0);score+=target?Math.round(Math.min(100,saved/target*100)/5):0;}
-      if(state.debts.length){const debt=state.debts.reduce((sum,x)=>sum+num(x.current),0),assets=getTotals().assets;score+=assets? (debt/assets<.5?10:-10):-5;}
+      if(incomeRecords.length||expenseRecords.length)score+=(income>=expenses?15:-10);
+      if(budgets.length){const limits=budgets.reduce((sum,item)=>sum+num(item.limit),0);score+=limits?(budgetSpent<=limits?20:-10):0;}
+      if(state.goals.length){const target=state.goals.reduce((sum,item)=>sum+num(item.target),0),saved=state.goals.reduce((sum,item)=>sum+num(item.current),0);score+=target?Math.round(Math.min(100,saved/target*100)/5):0;}
+      if(state.debts.length){const debt=state.debts.reduce((sum,item)=>sum+num(item.current),0),assets=getTotals().assets;score+=assets?(debt/assets<.5?10:-10):-5;}
       return Math.max(0,Math.min(100,score));
+    }
+    function dashboardHealth(month=currentMonth()) {
+      const monthIncome=state.income.filter(item=>String(item.date||'').startsWith(month)),monthExpenses=state.expenses.filter(item=>String(item.date||'').startsWith(month)),budgets=state.budgets.filter(item=>item.month===month);
+      return dashboardHealthForRecords(monthIncome,monthExpenses,budgets,monthTotal(monthExpenses,month));
     }
     function statusLabel(hasData,good,goodText='Good',watchText='Watch') { return hasData?(good?goodText:watchText):'—'; }
     function savingsStreak() {
@@ -1174,13 +1214,17 @@
       if(!values.length){drawEmptyCanvas(id);return;}const c=setupCanvas(document.getElementById(id));if(!c)return;const {ctx,w,h}=c,pad={l:10,r:10,t:15,b:31},maxValue=values.reduce((max,value)=>Math.max(max,num(value)),0),minValue=values.reduce((min,value)=>Math.min(min,num(value)),0),max=maxValue*1.18||1,range=max-minValue||1,iw=w-pad.l-pad.r,ih=h-pad.t-pad.b;ctx.strokeStyle=cssVar('--line');ctx.lineWidth=1;for(let i=0;i<5;i++){const y=pad.t+ih*i/4;ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();}const points=values.map((v,i)=>({x:pad.l+(iw*i/Math.max(1,values.length-1)),y:pad.t+ih-(v-minValue)/range*ih}));ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));const last=points[points.length-1],first=points[0];ctx.lineTo(last.x,pad.t+ih);ctx.lineTo(first.x,pad.t+ih);ctx.closePath();ctx.fillStyle=color+'20';ctx.fill();ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();ctx.fillStyle=cssVar('--muted');ctx.font='13px system-ui';ctx.textAlign='center';labels.forEach((lab,i)=>ctx.fillText(lab,points[i].x,h-9));
     }
     function drawCharts(view) {
-      const keys=[],labels=[],income=[],expenses=[],anchor=view==='analytics'?new Date(`${insightsMonth}-01T12:00:00`):new Date();for(let i=5;i>=0;i--){const d=new Date(anchor.getFullYear(),anchor.getMonth()-i,1),key=localDateISO(d).slice(0,7);keys.push(key);labels.push(new Intl.DateTimeFormat('en',{month:'short'}).format(d));income.push(monthTotal(state.income,key));expenses.push(monthTotal(state.expenses,key));}
+      const keys=[],labels=[],income=[],expenses=[];
+      if(view==='analytics')keys.push(...insightsChartMonths());
+      else {const anchor=new Date();for(let i=5;i>=0;i--)keys.push(localDateISO(new Date(anchor.getFullYear(),anchor.getMonth()-i,1)).slice(0,7));}
+      const yearToDateEnd=view==='analytics'&&insightsPeriod==='year-to-date'?insightsDateRange().end:null;
+      keys.forEach(key=>{const date=new Date(`${key}-01T12:00:00`),sum=records=>yearToDateEnd?monthTotalThrough(records,key,yearToDateEnd):monthTotal(records,key);labels.push(new Intl.DateTimeFormat('en',{month:'short'}).format(date));income.push(sum(state.income));expenses.push(sum(state.expenses));});
       const sources=Object.values(state.income.reduce((out,x)=>(out[x.source]=(out[x.source]||0)+num(x.amount),out),{}));
       if(view==='dashboard'){drawBarLine('cashflow-chart',labels,income,expenses);drawDonut('income-chart',sources,[cssVar('--primary'),'#C9A227','#3182CE','#8A6E46'],['Income']);drawDonut('expense-chart',categoryTotals().slice(0,5).map(x=>x[1]),expenseChartPalette(),['Spend']);}
       if(view==='income')drawDonut('income-chart',sources,[cssVar('--primary'),'#C9A227','#3182CE','#8A6E46'],['Income']);
       if(view==='expenses')drawDonut('expense-chart',categoryTotals().slice(0,6).map(x=>x[1]),expenseChartPalette(),['Spend']);
       if(view==='analytics'){
-        const month=insightsMonth,monthExpenses=state.expenses.filter(item=>String(item.date||'').startsWith(month)),monthIncome=state.income.filter(item=>String(item.date||'').startsWith(month));
+        const range=insightsDateRange(),monthExpenses=insightsRecordsInRange(state.expenses,range.start,range.end),monthIncome=insightsRecordsInRange(state.income,range.start,range.end);
         const incomeBySource=Object.entries(monthIncome.reduce((out,item)=>{const source=String(item.source||item.category||'Other');out[source]=(out[source]||0)+num(item.amount);return out;},{})).sort((a,b)=>b[1]-a[1]);
         drawBarLine('analytics-cashflow',labels,income,expenses);
         drawDonut('analytics-donut',topChartTotals(categoryTotals(monthExpenses),'Other categories').map(item=>item[1]),expenseChartPalette(),['Spend']);
@@ -1628,33 +1672,44 @@
       return `<div class="view">${intro('Your everyday money','Money in/out','Keep income and spending clear, without extra noise.',actionButton(isIncome?'Add income':'Add expense',type))}<div class="money-tabs" role="tablist" aria-label="Money records"><button class="money-tab ${isIncome?'active':''}" role="tab" aria-selected="${isIncome}" data-action="money-tab" data-type="income">Money in</button><button class="money-tab ${!isIncome?'active':''}" role="tab" aria-selected="${!isIncome}" data-action="money-tab" data-type="expense">Money out</button></div><div class="grid grid-3 mb-16">${statCard('This month',moneyOrDash(monthRecords.length,total),monthRecords.length+' recorded entries',isIncome?'arrow-up':'arrow-down',isIncome?'primary-card':'soft-card')}${statCard('Entries',records.length||'—',isIncome?'Income records':'Expense records','receipt','gold-card')}${statCard('Recurring',monthRecords.some(x=>x.recurring)?money(monthRecords.filter(x=>x.recurring).reduce((sum,x)=>sum+num(x.amount),0)):'—','This month','refresh','soft-card')}</div><div class="card table-card"><div class="table-toolbar"><div class="search-field">${icon('search','icon-sm')}<label class="sr-only" for="money-search">Search ${isIncome?'income':'expenses'}</label><input class="input" id="money-search" data-live-search="${type}" placeholder="Search ${isIncome?'income':'expenses'}..." value="${esc(filter.query)}"></div><select class="input filter-select" data-filter="ledger-category" data-list="${type}" aria-label="Filter category"><option value="">All categories</option>${categories.map(x=>`<option value="${esc(x)}" ${filter.category===x?'selected':''}>${esc(x)}</option>`).join('')}</select><button class="btn btn-secondary" data-action="export-filtered" data-type="${type}">${icon('download','icon-sm')}Export</button></div>${transactionTable(rows,false,'ledger-tbody')}</div></div>`;
     }
     function renderInsights() {
-      const month=insightsMonth,previous=monthBefore(month),monthName=monthFmt(month),previousName=monthFmt(previous);
-      const income=state.income.filter(item=>String(item.date||'').startsWith(month));
-      const expenses=state.expenses.filter(item=>String(item.date||'').startsWith(month));
-      const monthIncome=monthTotal(income,month),monthExpenses=monthTotal(expenses,month),previousIncome=monthTotal(state.income,previous),previousExpenses=monthTotal(state.expenses,previous);
-      const netCashFlow=monthIncome-monthExpenses,previousNetCashFlow=previousIncome-previousExpenses;
-      const health=dashboardHealth(month),hasTransactions=income.length+expenses.length>0,rate=monthIncome?(netCashFlow/monthIncome)*100:null;
-      const budgets=state.budgets.filter(item=>item.month===month),budgetTotal=budgets.reduce((sum,item)=>sum+num(item.limit),0),budgetCategories=new Set(budgets.map(item=>item.category));
-      const budgetSpent=expenses.filter(item=>budgetCategories.has(item.category)).reduce((sum,item)=>sum+num(item.amount),0);
+      const range=insightsDateRange(),income=insightsRecordsInRange(state.income,range.start,range.end),expenses=insightsRecordsInRange(state.expenses,range.start,range.end);
+      const previousIncomeRecords=insightsRecordsInRange(state.income,range.previousStart,range.previousEnd),previousExpenseRecords=insightsRecordsInRange(state.expenses,range.previousStart,range.previousEnd);
+      const total=records=>records.reduce((sum,item)=>sum+num(item.amount),0);
+      const incomeTotal=total(income),expenseTotal=total(expenses),previousIncome=total(previousIncomeRecords),previousExpenses=total(previousExpenseRecords);
+      const netCashFlow=incomeTotal-expenseTotal,previousNetCashFlow=previousIncome-previousExpenses;
+      const firstBudgetMonth=range.start.slice(0,7),lastBudgetMonth=range.end.slice(0,7),budgets=state.budgets.filter(item=>item.month>=firstBudgetMonth&&item.month<=lastBudgetMonth);
+      const budgetTotal=budgets.reduce((sum,item)=>sum+num(item.limit),0),budgetCategories=new Set(budgets.map(item=>item.category));
+      const budgetSpent=insightsPeriod==='month'?expenses.filter(item=>budgetCategories.has(item.category)).reduce((sum,item)=>sum+num(item.amount),0):budgetSpendForPeriod(budgets,expenses);
+      const healthBudgetSpent=insightsPeriod==='month'?expenseTotal:budgetSpent,health=dashboardHealthForRecords(income,expenses,budgets,healthBudgetSpent),hasTransactions=income.length+expenses.length>0,rate=incomeTotal?(netCashFlow/incomeTotal)*100:null;
       const colors=expenseChartPalette(),categories=topChartTotals(categoryTotals(expenses),'Other categories');
       const incomeTotals=Object.entries(income.reduce((totals,item)=>{const source=String(item.source||item.category||'Other');totals[source]=(totals[source]||0)+num(item.amount);return totals;},{})).sort((a,b)=>b[1]-a[1]);
       const incomeBreakdown=topChartTotals(incomeTotals,'Other sources');
       const recurringIncome=income.filter(item=>item.recurring).reduce((sum,item)=>sum+num(item.amount),0);
       const changeFromPrevious=(current,prior)=>!current&&!prior?'No activity':!prior?'New activity':`${current-prior>0?'+':''}${money(current-prior)}`;
-      const tip=!hasTransactions?`No income or expenses were recorded in ${monthName}.`:monthIncome&&rate<10?`Most tracked income was allocated in ${monthName}. Review spending categories for room to adjust.`:monthIncome?`Cash flow was positive in ${monthName}. Consider assigning part of it to an active goal.`:`Add income records for ${monthName} to compare cash flow against spending.`;
+      const tip=!hasTransactions?`No income or expenses were recorded in ${range.label}.`:incomeTotal&&rate<10?`Most tracked income was allocated in ${range.label}. Review spending categories for room to adjust.`:incomeTotal?`Cash flow was positive in ${range.label}. Consider assigning part of it to an active goal.`:`Add income records for ${range.label} to compare cash flow against spending.`;
       const categoryLegend=categories.length
-        ?`<ul class="insight-category-legend" aria-label="Expense totals by category">${categories.map(([category,amount],index)=>`<li><span class="insight-category-label"><i class="insight-category-swatch" style="background:${colors[index]}"></i><span>${esc(category)}</span></span><span class="insight-category-value"><strong>${money(amount)}</strong><small>${monthExpenses?Math.round(amount/monthExpenses*100):0}%</small></span></li>`).join('')}</ul>`
-        :`<p class="insight-category-empty">No expenses recorded in ${monthName}.</p>`;
+        ?`<ul class="insight-category-legend" aria-label="Expense totals by category">${categories.map(([category,amount],index)=>`<li><span class="insight-category-label"><i class="insight-category-swatch" style="background:${colors[index]}"></i><span>${esc(category)}</span></span><span class="insight-category-value"><strong>${money(amount)}</strong><small>${expenseTotal?Math.round(amount/expenseTotal*100):0}%</small></span></li>`).join('')}</ul>`
+        :`<p class="insight-category-empty">No expenses recorded in ${range.label}.</p>`;
       const incomeLegend=incomeBreakdown.length
-        ?`<ul class="insight-category-legend" aria-label="Income totals by source">${incomeBreakdown.map(([source,amount],index)=>`<li><span class="insight-category-label"><i class="insight-category-swatch" style="background:${colors[index]}"></i><span>${esc(source)}</span></span><span class="insight-category-value"><strong>${money(amount)}</strong><small>${monthIncome?Math.round(amount/monthIncome*100):0}%</small></span></li>`).join('')}</ul>`
-        :`<p class="insight-category-empty">No income recorded in ${monthName}.</p>`;
-      const monthControls=`<button class="icon-btn" data-action="insights-previous" aria-label="Previous insights month">${icon('arrow-left','icon-sm')}</button><label class="month-picker-label" for="insights-month-picker">Choose month</label><input id="insights-month-picker" class="input month-picker" type="month" value="${month}" max="${currentMonth()}" aria-label="Choose insights month"><button class="icon-btn" data-action="insights-next" aria-label="Next insights month" ${month>=currentMonth()?'disabled':''}>${icon('arrow-right','icon-sm')}</button><button class="btn btn-secondary btn-sm" data-action="insights-current">${icon('calendar','icon-sm')}This month</button>`;
+        ?`<ul class="insight-category-legend" aria-label="Income totals by source">${incomeBreakdown.map(([source,amount],index)=>`<li><span class="insight-category-label"><i class="insight-category-swatch" style="background:${colors[index]}"></i><span>${esc(source)}</span></span><span class="insight-category-value"><strong>${money(amount)}</strong><small>${incomeTotal?Math.round(amount/incomeTotal*100):0}%</small></span></li>`).join('')}</ul>`
+        :`<p class="insight-category-empty">No income recorded in ${range.label}.</p>`;
+      const periodOptions=[['month','Month'],['year-to-date','Year to date'],['year','Yearly']].map(([value,label])=>`<option value="${value}" ${insightsPeriod===value?'selected':''}>${label}</option>`).join('');
+      const periodControl=`<label class="month-picker-label" for="insights-period-picker">Period</label><select id="insights-period-picker" class="input filter-select" aria-label="Insights period">${periodOptions}</select>`;
+      const availableYears=insightsAvailableYears();
+      const periodDetails=insightsPeriod==='month'
+        ?`<button class="icon-btn" data-action="insights-previous" aria-label="Previous insights month">${icon('arrow-left','icon-sm')}</button><label class="month-picker-label" for="insights-month-picker">Choose month</label><input id="insights-month-picker" class="input month-picker" type="month" value="${insightsMonth}" max="${currentMonth()}" aria-label="Choose insights month"><button class="icon-btn" data-action="insights-next" aria-label="Next insights month" ${insightsMonth>=currentMonth()?'disabled':''}>${icon('arrow-right','icon-sm')}</button><button class="btn btn-secondary btn-sm" data-action="insights-current">${icon('calendar','icon-sm')}This month</button>`
+        :insightsPeriod==='year'
+          ?`<label class="month-picker-label" for="insights-year-picker">Year</label><select id="insights-year-picker" class="input filter-select" aria-label="Choose insights year">${availableYears.map(year=>`<option value="${year}" ${insightsYear===year?'selected':''}>${year}</option>`).join('')}</select>`
+          :`<span class="tag info">${esc(range.label)}</span>`;
+      const controls=`${periodControl}${periodDetails}<button class="btn btn-secondary btn-sm" data-action="export-report">${icon('download','icon-sm')}Export report</button>`;
+      const comparisonTitle=insightsPeriod==='month'?'Month-to-month change':insightsPeriod==='year-to-date'?'Year-to-date comparison':'Year-to-year change';
+      const chartDescription=insightsPeriod==='month'?`Six months ending ${range.label}`:range.label;
       return `<div class="view">
-        ${intro('Patterns, not pressure','Insights','Explore your financial history by month, with clear comparisons and charts.',monthControls)}
-        <div class="grid grid-4 mb-16">${statCard('Financial health',health===null?'—':health+'/100',`For ${monthName}`,'spark','gold-card')}${statCard('Income',moneyOrDash(income.length,monthIncome),monthName,'arrow-up','primary-card')}${statCard('Expenses',moneyOrDash(expenses.length,monthExpenses),monthName,'arrow-down','soft-card')}${statCard('Savings rate',rate===null?'—':Math.round(rate)+'%',`For ${monthName}`,'target','soft-card')}</div>
-        <div class="grid grid-2 mb-16">${chartCard('Cash flow trend',`Six months ending ${monthName}`,'analytics-cashflow')}<section class="card card-pad"><div class="section-head"><div><h2>Expense categories</h2><p>Spending in ${monthName}</p></div></div><div class="insight-category-layout"><div class="chart-wrap"><canvas id="analytics-donut" aria-label="Expense categories for ${monthName}"></canvas></div>${categoryLegend}</div></section></div>
-        <div class="grid grid-2 mb-16"><section class="card card-pad"><div class="section-head"><div><h2>Income sources</h2><p>Income in ${monthName}</p></div></div><div class="insight-category-layout"><div class="chart-wrap"><canvas id="analytics-income-donut" aria-label="Income sources for ${monthName}"></canvas></div>${incomeLegend}</div>${income.length?`<div class="health-item" style="margin-top:14px"><span>Recurring income</span><b>${money(recurringIncome)} (${monthIncome?Math.round(recurringIncome/monthIncome*100):0}%)</b></div>`:''}</section><section class="card card-pad"><div class="section-head"><div><h2>Month-to-month change</h2><p>${monthName} compared with ${previousName}</p></div></div><div class="metric-line"><span>Income</span><strong>${changeFromPrevious(monthIncome,previousIncome)}</strong></div><div class="metric-line"><span>Expenses</span><strong>${changeFromPrevious(monthExpenses,previousExpenses)}</strong></div><div class="metric-line"><span>Net cash flow</span><strong>${changeFromPrevious(netCashFlow,previousNetCashFlow)}</strong></div></section></div>
-        <div class="grid grid-2"><section class="card card-pad"><div class="section-head"><div><h2>Financial health</h2><p>For ${monthName}</p></div>${icon('spark','icon-sm')}</div>${health===null?'<p class="muted" style="font-size:13px">Add records to calculate a health score.</p>':`<div class="health-item"><span>Health score</span><b>${health} / 100</b></div><div class="health-item" style="margin-top:12px"><span>Cash flow</span><b>${statusLabel(hasTransactions,monthIncome>=monthExpenses)}</b></div><div class="health-item" style="margin-top:12px"><span>Spending plan</span><b>${statusLabel(budgets.length>0,budgetSpent<=budgetTotal)}</b></div>`}</section><section class="card insight-card tip-card"><div class="section-head"><h3>${icon('spark','icon-sm')} Insight for ${monthName}</h3></div><p class="insight-note">${esc(tip)}</p></section><section class="card insight-card quote-card"><div class="section-head"><h3>${icon('goal','icon-sm')} A little perspective</h3><button class="section-link" data-action="new-quote">New quote</button></div><blockquote id="quote-text">“Small steps every day become big changes over time.”</blockquote><div class="insight-note">One small choice at a time.</div></section></div>
+        ${intro('Patterns, not pressure','Insights','Review a month, this year to date, or a full calendar year.',controls)}
+        <div class="grid grid-4 mb-16">${statCard('Financial health',health===null?'—':health+'/100',`For ${range.label}`,'spark','gold-card')}${statCard('Income',moneyOrDash(income.length,incomeTotal),range.label,'arrow-up','primary-card')}${statCard('Expenses',moneyOrDash(expenses.length,expenseTotal),range.label,'arrow-down','soft-card')}${statCard('Savings rate',rate===null?'—':Math.round(rate)+'%',`For ${range.label}`,'target','soft-card')}</div>
+        <div class="grid grid-2 mb-16">${chartCard('Cash flow trend',chartDescription,'analytics-cashflow')}<section class="card card-pad"><div class="section-head"><div><h2>Expense categories</h2><p>Spending in ${range.label}</p></div></div><div class="insight-category-layout"><div class="chart-wrap"><canvas id="analytics-donut" aria-label="Expense categories for ${range.label}"></canvas></div>${categoryLegend}</div></section></div>
+        <div class="grid grid-2 mb-16"><section class="card card-pad"><div class="section-head"><div><h2>Income sources</h2><p>Income in ${range.label}</p></div></div><div class="insight-category-layout"><div class="chart-wrap"><canvas id="analytics-income-donut" aria-label="Income sources for ${range.label}"></canvas></div>${incomeLegend}</div>${income.length?`<div class="health-item" style="margin-top:14px"><span>Recurring income</span><b>${money(recurringIncome)} (${incomeTotal?Math.round(recurringIncome/incomeTotal*100):0}%)</b></div>`:''}</section><section class="card card-pad"><div class="section-head"><div><h2>${comparisonTitle}</h2><p>${range.label} compared with ${range.comparisonLabel}</p></div></div><div class="metric-line"><span>Income</span><strong>${changeFromPrevious(incomeTotal,previousIncome)}</strong></div><div class="metric-line"><span>Expenses</span><strong>${changeFromPrevious(expenseTotal,previousExpenses)}</strong></div><div class="metric-line"><span>Net cash flow</span><strong>${changeFromPrevious(netCashFlow,previousNetCashFlow)}</strong></div></section></div>
+        <div class="grid grid-2"><section class="card card-pad"><div class="section-head"><div><h2>Financial health</h2><p>For ${range.label}</p></div>${icon('spark','icon-sm')}</div>${health===null?'<p class="muted" style="font-size:13px">Add records to calculate a health score.</p>':`<div class="health-item"><span>Health score</span><b>${health} / 100</b></div><div class="health-item" style="margin-top:12px"><span>Cash flow</span><b>${statusLabel(hasTransactions,incomeTotal>=expenseTotal)}</b></div><div class="health-item" style="margin-top:12px"><span>Spending plan</span><b>${statusLabel(budgets.length>0,budgetSpent<=budgetTotal)}</b></div>`}</section><section class="card insight-card tip-card"><div class="section-head"><h3>${icon('spark','icon-sm')} Insight for ${range.label}</h3></div><p class="insight-note">${esc(tip)}</p></section><section class="card insight-card quote-card"><div class="section-head"><h3>${icon('goal','icon-sm')} A little perspective</h3><button class="section-link" data-action="new-quote">New quote</button></div><blockquote id="quote-text">“Small steps every day become big changes over time.”</blockquote><div class="insight-note">One small choice at a time.</div></section></div>
       </div>`;
     }
     let weeklyResetStep=1,weeklyResetLogged=0,weeklyResetPlanMonth='';
@@ -1956,6 +2011,15 @@
     },true);
     document.addEventListener('change',event=>{
       if(event.target.id==='quick-custom-date'){quickCaptureCustomDate=event.target.value;return;}
+      if(event.target.id==='insights-period-picker'){
+        if(!['month','year-to-date','year'].includes(event.target.value)){toast('Choose a valid period','Select month, year to date, or yearly.','warning');return;}
+        insightsPeriod=event.target.value;render();event.stopImmediatePropagation();return;
+      }
+      if(event.target.id==='insights-year-picker'){
+        const year=Number(event.target.value);
+        if(!insightsAvailableYears().includes(year)){toast('Choose a valid year','Select a year with recorded financial data.','warning');return;}
+        insightsYear=year;render();event.stopImmediatePropagation();return;
+      }
       if(event.target.id==='insights-month-picker'){
         const month=event.target.value;
         if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month>currentMonth()){toast('Choose a valid month','Select the current month or an earlier month to review.','warning');return;}
